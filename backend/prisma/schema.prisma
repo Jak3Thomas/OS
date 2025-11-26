@@ -1,0 +1,318 @@
+// This is your Prisma schema file
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole @default(STAFF)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  STAFF
+  ORDERS
+  BAR
+  KITCHEN
+}
+
+model FloorPlan {
+  id          String   @id @default(cuid())
+  name        String
+  isActive    Boolean  @default(false)
+  width       Float    @default(1200)
+  height      Float    @default(800)
+  tables      Table[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Table {
+  id          String     @id @default(cuid())
+  floorPlanId String
+  floorPlan   FloorPlan  @relation(fields: [floorPlanId], references: [id], onDelete: Cascade)
+  name        String
+  seats       Int
+  shape       TableShape @default(RECTANGLE)
+  x           Float
+  y           Float
+  width       Float
+  height      Float
+  rotation    Float      @default(0)
+  bookings    Booking[]
+  orders      Order[]
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+enum TableShape {
+  RECTANGLE
+  CIRCLE
+  SQUARE
+}
+
+model Customer {
+  id          String    @id @default(cuid())
+  name        String
+  email       String?
+  phone       String
+  bookings    Booking[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Booking {
+  id              String         @id @default(cuid())
+  customerId      String
+  customer        Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  tableId         String?
+  table           Table?         @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  date            DateTime
+  time            String
+  partySize       Int
+  status          BookingStatus  @default(PENDING)
+  depositAmount   Float          @default(0)
+  depositPaid     Boolean        @default(false)
+  specialRequests String?
+  preOrders       PreOrder[]
+  allergies       Allergy[]
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  @@index([date, time])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  SEATED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model PreOrder {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  itemName  String
+  quantity  Int
+  notes     String?
+  price     Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Allergy {
+  id        String   @id @default(cuid())
+  bookingId String
+  booking   Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  allergen  String
+  severity  AllergySeverity @default(MODERATE)
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+enum AllergySeverity {
+  MILD
+  MODERATE
+  SEVERE
+  ANAPHYLAXIS
+}
+
+model ServiceSettings {
+  id                String   @id @default(cuid())
+  date              DateTime @unique
+  maxCoversLunch    Int      @default(0)
+  maxCoversDinner   Int      @default(0)
+  lunchStartTime    String   @default("12:00")
+  lunchEndTime      String   @default("15:00")
+  dinnerStartTime   String   @default("18:00")
+  dinnerEndTime     String   @default("22:00")
+  isLunchAvailable  Boolean  @default(true)
+  isDinnerAvailable Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model DefaultServiceSettings {
+  id                String   @id @default(cuid())
+  maxCoversLunch    Int      @default(50)
+  maxCoversDinner   Int      @default(80)
+  lunchStartTime    String   @default("12:00")
+  lunchEndTime      String   @default("15:00")
+  dinnerStartTime   String   @default("18:00")
+  dinnerEndTime     String   @default("22:00")
+  isLunchAvailable  Boolean  @default(true)
+  isDinnerAvailable Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model FloorPlanPreset {
+  id        String   @id @default(cuid())
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model MenuCategory {
+  id        String     @id @default(cuid())
+  name      String
+  type      MenuType
+  sortOrder Int        @default(0)
+  items     MenuItem[]
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+enum MenuType {
+  DRINKS
+  STARTERS
+  MAINS
+  SIDES
+  DESSERTS
+}
+
+model MenuItem {
+  id          String       @id @default(cuid())
+  categoryId  String
+  category    MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  price       Float
+  available   Boolean      @default(true)
+  sortOrder   Int          @default(0)
+  orderItems  OrderItem[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  tableId       String?
+  table         Table?      @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  walkInName    String?
+  status        OrderStatus @default(OPEN)
+  orderItems    OrderItem[]
+  tickets       Ticket[]
+  subtotal      Float       @default(0)
+  tax           Float       @default(0)
+  total         Float       @default(0)
+  paymentStatus PaymentStatus @default(UNPAID)
+  paymentMethod String?
+  createdBy     String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+}
+
+enum OrderStatus {
+  OPEN
+  IN_PROGRESS
+  READY
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+}
+
+model OrderItem {
+  id               String   @id @default(cuid())
+  orderId          String
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId       String
+  menuItem         MenuItem @relation(fields: [menuItemId], references: [id])
+  quantity         Int
+  price            Float
+  specialRequests  String?
+  status           OrderItemStatus @default(PENDING)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+enum OrderItemStatus {
+  PENDING
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+model Ticket {
+  id        String     @id @default(cuid())
+  orderId   String
+  order     Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type      TicketType
+  items     Json
+  status    TicketStatus @default(PENDING)
+  printedAt DateTime?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+}
+
+enum TicketType {
+  BAR
+  KITCHEN
+  DESSERTS
+  BILL
+}
+
+enum TicketStatus {
+  PENDING
+  PRINTED
+  COMPLETED
+  CANCELLED
+}
+
+model Shift {
+  id          String      @id @default(cuid())
+  date        DateTime
+  startTime   DateTime    @default(now())
+  endTime     DateTime?
+  totalRevenue Float      @default(0)
+  totalCovers Int         @default(0)
+  totalOrders Int         @default(0)
+  shiftOrders ShiftOrder[]
+  endedBy     String?
+  status      ShiftStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+}
+
+enum ShiftStatus {
+  ACTIVE
+  ENDED
+}
+
+model ShiftOrder {
+  id          String   @id @default(cuid())
+  shiftId     String
+  shift       Shift    @relation(fields: [shiftId], references: [id], onDelete: Cascade)
+  orderId     String   @unique
+  tableName   String
+  covers      Int
+  subtotal    Float
+  tax         Float
+  total       Float
+  items       Json
+  completedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+}
